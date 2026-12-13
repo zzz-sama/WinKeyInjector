@@ -85,6 +85,7 @@ wki/
   autostart.py         Startup entry registration and Windows startup apps sync
   i18n.py              Chinese/English UI strings, system language detection
   ui.py                PySide6 main window, mapping dialogs, tray
+assets/WinKeyInjector.ico  App icon (exe, window, tray, shortcuts)
 WinKeyInjector.spec    PyInstaller build spec
 build.cmd              One-click build
 run.cmd                Run from source

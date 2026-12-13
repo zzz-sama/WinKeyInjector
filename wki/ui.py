@@ -47,7 +47,15 @@ from .matcher import ACTION_TYPES, SEND_MODES, TITLE_MODES, TargetSpec, resolve_
 from .sender import Sender
 
 
+def resource_path(*parts: str) -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base.joinpath(*parts)
+
+
 def make_icon() -> QIcon:
+    icon_path = resource_path("assets", "WinKeyInjector.ico")
+    if icon_path.exists():
+        return QIcon(str(icon_path))
     pixmap = QPixmap(64, 64)
     pixmap.fill(Qt.transparent)
     painter = QPainter(pixmap)

@@ -85,6 +85,7 @@ wki/
   autostart.py         开机启动项注册、Windows 启动面板同步
   i18n.py              中英文界面文案、系统语言检测
   ui.py                PySide6 主界面、映射编辑、托盘
+assets/WinKeyInjector.ico  应用图标（exe、窗口、托盘与快捷方式）
 WinKeyInjector.spec    PyInstaller 打包配置
 build.cmd              一键打包
 run.cmd                源码启动
