@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Build output
+build/
+dist/
+
+# Runtime data (personal)
+config.json
+WinKeyInjector.log
+*.log
+*.json.broken
+*.json.tmp
+
+# IDE
+.idea/
+.vscode/
