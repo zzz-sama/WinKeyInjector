@@ -14,7 +14,8 @@ English | [简体中文](README.md)
 - Actions: single key, key combo, text string, and left/right/middle mouse click or double-click at client coordinates.
 - No need to release the hotkey modifiers: the tool briefly injects key-up events for the hotkey chord before sending.
 - Multiple profiles: each profile has its own target, send mode, and hotkey mappings; enable any number of them.
-- Startup options: request administrator privileges automatically; start hidden in the tray.
+- Startup options: request administrator privileges automatically; start hidden in the tray; start with Windows.
+- Start with Windows: adds or removes the current-user startup entry, which also appears in Windows startup apps (Task Manager → Startup).
 - UI language: follows the Windows display language automatically (Chinese → Chinese, English → English, anything else → English). You can also choose a language manually in Startup settings; it applies after a restart.
 - Tray-resident: closing the window only hides it and shows no notification. Runtime logs are written to `WinKeyInjector.log`.
 
@@ -81,6 +82,7 @@ wki/
   sender.py            PostMessage / SendInput engine
   hotkeys.py           Global hotkey registration and dispatch
   config.py            Multi-profile model, v1 migration, JSON persistence
+  autostart.py         Startup entry registration and Windows startup apps sync
   i18n.py              Chinese/English UI strings, system language detection
   ui.py                PySide6 main window, mapping dialogs, tray
 WinKeyInjector.spec    PyInstaller build spec

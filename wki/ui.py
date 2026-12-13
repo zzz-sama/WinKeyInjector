@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import i18n, winapi
+from . import autostart, i18n, winapi
 from .config import AppConfig, Mapping, Profile, save_config
 from .hotkeys import HotkeyManager
 from .matcher import ACTION_TYPES, SEND_MODES, TITLE_MODES, TargetSpec, resolve_target
@@ -521,8 +521,15 @@ class MainWindow(QMainWindow):
         settings_layout = QVBoxLayout(settings_group)
         self.chk_auto_elevate = QCheckBox(i18n.tr("auto_elevate"))
         self.chk_start_hidden = QCheckBox(i18n.tr("start_hidden"))
+        self.chk_auto_start = QCheckBox(i18n.tr("auto_start"))
         settings_layout.addWidget(self.chk_auto_elevate)
         settings_layout.addWidget(self.chk_start_hidden)
+        settings_layout.addWidget(self.chk_auto_start)
+
+        auto_start_hint = QLabel(i18n.tr("auto_start_hint"))
+        auto_start_hint.setWordWrap(True)
+        auto_start_hint.setStyleSheet("color: #666;")
+        settings_layout.addWidget(auto_start_hint)
 
         settings_layout.addWidget(QLabel(i18n.tr("language_label")))
         self.cb_language = QComboBox()
@@ -663,6 +670,7 @@ class MainWindow(QMainWindow):
         self.btn_profile_delete.clicked.connect(self._delete_profile)
         self.chk_auto_elevate.toggled.connect(self._settings_changed)
         self.chk_start_hidden.toggled.connect(self._settings_changed)
+        self.chk_auto_start.toggled.connect(self._auto_start_changed)
         self.cb_language.currentIndexChanged.connect(self._language_changed)
 
         self.ed_process.editingFinished.connect(self._target_changed)
@@ -846,19 +854,40 @@ class MainWindow(QMainWindow):
     def _apply_settings_ui(self) -> None:
         self.chk_auto_elevate.blockSignals(True)
         self.chk_start_hidden.blockSignals(True)
+        self.chk_auto_start.blockSignals(True)
         self.cb_language.blockSignals(True)
         self.chk_auto_elevate.setChecked(self.cfg.settings.auto_elevate)
         self.chk_start_hidden.setChecked(self.cfg.settings.start_hidden)
+        self.chk_auto_start.setChecked(autostart.is_enabled())
         index = self.cb_language.findData(self.cfg.settings.language)
         self.cb_language.setCurrentIndex(max(0, index))
         self.chk_auto_elevate.blockSignals(False)
         self.chk_start_hidden.blockSignals(False)
+        self.chk_auto_start.blockSignals(False)
         self.cb_language.blockSignals(False)
 
     def _settings_changed(self) -> None:
         self.cfg.settings.auto_elevate = self.chk_auto_elevate.isChecked()
         self.cfg.settings.start_hidden = self.chk_start_hidden.isChecked()
         self._save_config()
+
+    def _auto_start_changed(self, checked: bool) -> None:
+        try:
+            if checked:
+                autostart.enable()
+                self.log(i18n.tr("log_autostart_enabled"))
+            else:
+                autostart.disable()
+                self.log(i18n.tr("log_autostart_disabled"))
+        except OSError as exc:
+            self.chk_auto_start.blockSignals(True)
+            self.chk_auto_start.setChecked(not checked)
+            self.chk_auto_start.blockSignals(False)
+            QMessageBox.warning(
+                self,
+                i18n.tr("autostart_failed_title"),
+                i18n.tr("autostart_failed_message", error=exc),
+            )
 
     def _language_changed(self) -> None:
         language = self.cb_language.currentData()
