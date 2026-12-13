@@ -7,6 +7,8 @@ import time
 from ctypes import wintypes
 from dataclasses import dataclass
 
+from . import i18n
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 shell32 = ctypes.WinDLL("shell32", use_last_error=True)
@@ -321,12 +323,12 @@ class WindowInfo:
 
     def describe(self) -> str:
         if not self.is_visible:
-            state = "隐藏"
+            state = i18n.tr("hidden")
         elif self.is_minimized:
-            state = "最小化"
+            state = i18n.tr("minimized")
         else:
-            state = "可见"
-        return f"{self.process} | {self.title or '(无标题)'} | {self.class_name} | {state}"
+            state = i18n.tr("visible")
+        return f"{self.process} | {self.title or i18n.tr('untitled')} | {self.class_name} | {state}"
 
 
 _SKIP_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow", "GDI+ Hook Window Class", "MSCTFIME UI", "IME"}

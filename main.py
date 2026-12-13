@@ -1,9 +1,10 @@
 import sys
 from pathlib import Path
 
+from PySide6.QtCore import QLibraryInfo, QTranslator
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
-from wki import winapi
+from wki import i18n, winapi
 from wki.config import config_path, load_config
 from wki.ui import MainWindow
 
@@ -19,8 +20,9 @@ def _elevation_params(force_show: bool) -> tuple[str, str]:
 
 
 def main() -> None:
+    i18n.set_language(i18n.resolve_language("auto"))
     if sys.platform != "win32":
-        raise SystemExit("WinKeyInjector 仅支持 Windows。")
+        raise SystemExit(i18n.tr("windows_only"))
 
     config, message = load_config()
     force_show = "--show" in sys.argv
@@ -29,12 +31,20 @@ def main() -> None:
         executable, params = _elevation_params(force_show)
         if winapi.shell_execute_runas(executable, params):
             return
-        message += "；自动申请管理员权限已取消，当前以普通权限运行"
+        message += i18n.tr("elevation_cancelled")
 
     app = QApplication(sys.argv)
     app.setApplicationName("WinKeyInjector")
     app.setOrganizationName("WinKeyInjector")
     app.setQuitOnLastWindowClosed(False)
+
+    if i18n.current_language() == "zh":
+        translator = QTranslator(app)
+        if translator.load(
+            "qtbase_zh_CN",
+            QLibraryInfo.path(QLibraryInfo.TranslationsPath),
+        ):
+            app.installTranslator(translator)
 
     window = MainWindow(config, config_path(), message)
     start_hidden = (

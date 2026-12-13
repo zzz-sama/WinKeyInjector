@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import winapi
+from . import i18n, winapi
 from .matcher import ACTION_TYPES, SEND_MODES, TITLE_MODES, TargetSpec
 
 APP_NAME = "WinKeyInjector"
@@ -18,7 +18,6 @@ _VALID_ACTION_TYPES = {key for key, _ in ACTION_TYPES}
 _VALID_SEND_MODES = {key for key, _ in SEND_MODES}
 _VALID_TITLE_MODES = {key for key, _ in TITLE_MODES}
 _MOUSE_BUTTONS = {"left", "right", "middle"}
-_MOUSE_BUTTON_NAMES = {"left": "左键", "right": "右键", "middle": "中键"}
 
 
 @dataclass
@@ -94,17 +93,26 @@ class Mapping:
 
     def action_summary(self) -> str:
         if self.action_type == "key":
-            if not self.key_vk:
-                return "按键（未设置）"
-            return f"按键 {winapi.format_hotkey(self.key_mods, self.key_vk)}"
+            combo = (
+                winapi.format_hotkey(self.key_mods, self.key_vk)
+                if self.key_vk
+                else i18n.tr("not_set")
+            )
+            return i18n.tr("summary_key", combo=combo)
         if self.action_type == "text":
             preview = self.text.replace("\n", "\\n")
             if len(preview) > 24:
                 preview = preview[:24] + "…"
-            return f"文本「{preview}」"
-        button = _MOUSE_BUTTON_NAMES.get(self.mouse_button, self.mouse_button)
-        double = "双击" if self.mouse_double else "单击"
-        return f"鼠标 {button}{double} @({self.mouse_x},{self.mouse_y})"
+            return i18n.tr("summary_text", preview=preview)
+        button = i18n.tr(f"mouse_{self.mouse_button}")
+        click = i18n.tr("click_double" if self.mouse_double else "click_single")
+        return i18n.tr(
+            "summary_mouse",
+            button=button,
+            click=click,
+            x=self.mouse_x,
+            y=self.mouse_y,
+        )
 
 
 @dataclass
@@ -147,7 +155,7 @@ class Profile:
     def clone(self) -> "Profile":
         return Profile(
             id=uuid.uuid4().hex[:8],
-            name=f"{self.name} 副本",
+            name=f"{self.name}{i18n.tr('profile_copy_suffix')}",
             enabled=self.enabled,
             target=TargetSpec.from_dict(self.target.to_dict()),
             send_mode=self.send_mode,
@@ -159,19 +167,25 @@ class Profile:
 class Settings:
     auto_elevate: bool = False
     start_hidden: bool = False
+    language: str = "auto"
 
     def to_dict(self) -> dict:
         return {
             "auto_elevate": self.auto_elevate,
             "start_hidden": self.start_hidden,
+            "language": self.language,
         }
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "Settings":
         data = data or {}
+        language = str(data.get("language", "auto"))
+        if language not in ("auto", "zh", "en"):
+            language = "auto"
         return cls(
             auto_elevate=bool(data.get("auto_elevate", False)),
             start_hidden=bool(data.get("start_hidden", False)),
+            language=language,
         )
 
 
@@ -196,6 +210,7 @@ class AppConfig:
         key_hold_ms = max(1, int(data.get("key_hold_ms", 40)))
         interval_ms = max(0, int(data.get("interval_ms", 15)))
         settings = Settings.from_dict(data.get("settings"))
+        i18n.set_language(i18n.resolve_language(settings.language))
 
         raw_profiles = data.get("profiles")
         if isinstance(raw_profiles, list):
@@ -213,7 +228,7 @@ class AppConfig:
             target = TargetSpec.from_dict(data.get("target"))
             profiles = [
                 Profile(
-                    name="默认配置",
+                    name=i18n.tr("default_profile_name"),
                     enabled=True,
                     target=target,
                     send_mode=send_mode,
@@ -222,7 +237,7 @@ class AppConfig:
             ]
 
         if not profiles:
-            profiles = [Profile(name="默认配置")]
+            profiles = [Profile(name=i18n.tr("default_profile_name"))]
 
         seen_profile_ids: set[str] = set()
         seen_mapping_ids: set[str] = set()
@@ -231,7 +246,7 @@ class AppConfig:
                 profile.id = uuid.uuid4().hex[:8]
             seen_profile_ids.add(profile.id)
             if not profile.name.strip():
-                profile.name = f"配置 {index + 1}"
+                profile.name = i18n.tr("profile_name_pattern", index=index + 1)
             for mapping in profile.mappings:
                 while mapping.id in seen_mapping_ids:
                     mapping.id = uuid.uuid4().hex[:8]
@@ -246,7 +261,8 @@ class AppConfig:
 
 
 def default_config() -> AppConfig:
-    return AppConfig(profiles=[Profile(name="默认配置")])
+    i18n.set_language(i18n.resolve_language("auto"))
+    return AppConfig(profiles=[Profile(name=i18n.tr("default_profile_name"))])
 
 
 def app_dir() -> Path:
@@ -263,22 +279,24 @@ def load_config(path: Path | None = None) -> tuple[AppConfig, str]:
     """返回 (配置, 提示信息)。配置损坏时备份原文件并返回默认配置。"""
     path = path or config_path()
     if not path.exists():
-        return default_config(), f"未找到配置文件，已使用默认配置：{path}"
+        config = default_config()
+        return config, i18n.tr("config_missing", path=path)
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(data, dict):
-            raise ValueError("配置文件根节点不是对象")
+            raise ValueError("config root is not an object")
         config = AppConfig.from_dict(data)
         if "profiles" not in data:
-            return config, f"已加载旧版配置并迁移为多配置：{path}"
-        return config, f"已加载配置：{path}"
+            return config, i18n.tr("config_migrated", path=path)
+        return config, i18n.tr("config_loaded", path=path)
     except Exception as exc:
         backup = path.with_suffix(".json.broken")
         try:
             os.replace(path, backup)
         except OSError:
             backup = path
-        return default_config(), f"配置文件解析失败（{exc}），已备份到 {backup} 并使用默认配置"
+        config = default_config()
+        return config, i18n.tr("config_broken", error=exc, backup=backup)
 
 
 def save_config(config: AppConfig, path: Path | None = None) -> None:

@@ -5,7 +5,7 @@ import ctypes
 import time
 from typing import Callable
 
-from . import winapi
+from . import i18n, winapi
 from .config import AppConfig, Mapping, Profile
 from .matcher import resolve_target
 
@@ -32,7 +32,13 @@ class Sender:
         winapi.release_hotkey_chord(mapping.hotkey_vk)
         window = resolve_target(profile.target)
         if not window:
-            self._log(f"未找到目标窗口（配置「{profile.name}」：{profile.target.describe()}）")
+            self._log(
+                i18n.tr(
+                    "log_target_not_found",
+                    profile=profile.name,
+                    target=profile.target.describe(),
+                )
+            )
             return False
         mode = profile.send_mode if mapping.send_override == "global" else mapping.send_override
         if (
@@ -41,7 +47,7 @@ class Sender:
             and mapping.key_vk == mapping.hotkey_vk
             and mapping.key_mods == mapping.hotkey_mods
         ):
-            self._log("动作按键与触发快捷键相同，前台模拟会再次触发热键，已跳过")
+            self._log(i18n.tr("log_same_key_skipped"))
             return False
         try:
             if mode == "input":
@@ -49,13 +55,26 @@ class Sender:
             else:
                 self._send_post(window, mapping, cfg)
         except Exception as exc:  # 输入类操作失败不应中断程序
-            self._log(f"发送「{profile.name} / {mapping.name or mapping.action_summary()}」失败：{exc}")
+            self._log(
+                i18n.tr(
+                    "log_send_failed",
+                    profile=profile.name,
+                    mapping=mapping.name or mapping.action_summary(),
+                    error=exc,
+                )
+            )
             return False
         label = mapping.name or mapping.action_summary()
-        way = "前台模拟" if mode == "input" else "后台消息"
+        way = i18n.tr("way_input" if mode == "input" else "way_post")
         self._log(
-            f"已通过{way}发送「{profile.name} / {label}」→ "
-            f"{window.process} | {window.title or '(无标题)'}"
+            i18n.tr(
+                "log_sent",
+                way=way,
+                profile=profile.name,
+                mapping=label,
+                process=window.process,
+                title=window.title or i18n.tr("untitled"),
+            )
         )
         return True
 
@@ -72,7 +91,12 @@ class Sender:
     def _post(self, hwnd: int, msg: int, wparam: int, lparam: int) -> None:
         if not winapi.post_message(hwnd, msg, wparam, lparam):
             self._log(
-                f"PostMessage 失败 msg=0x{msg:04X} hwnd=0x{hwnd:X} err={ctypes.get_last_error()}"
+                i18n.tr(
+                    "log_post_failed",
+                    msg=msg,
+                    hwnd=hwnd,
+                    error=ctypes.get_last_error(),
+                )
             )
 
     def _sleep(self, seconds: float) -> None:
@@ -81,7 +105,7 @@ class Sender:
 
     def _post_key(self, hwnd: int, mods: int, vk: int, cfg: AppConfig) -> None:
         if not vk:
-            raise ValueError("未设置要发送的按键")
+            raise ValueError(i18n.tr("error_no_key"))
         target = winapi.input_target(hwnd)
         alt = bool(mods & winapi.MOD_ALT)
         mod_vks = winapi.modifier_vks(mods)
@@ -103,7 +127,7 @@ class Sender:
 
     def _post_text(self, hwnd: int, text: str, cfg: AppConfig) -> None:
         if not text:
-            raise ValueError("文本内容为空")
+            raise ValueError(i18n.tr("error_empty_text"))
         target = winapi.input_target(hwnd)
         text = text.replace("\r\n", "\n").replace("\r", "\n")
         for ch in text:
@@ -150,7 +174,7 @@ class Sender:
         was_visible = window.is_visible
         was_minimized = window.is_minimized
         if not winapi.ensure_foreground(window.hwnd):
-            self._log("未能切换到目标窗口前台，仍尝试发送")
+            self._log(i18n.tr("log_bring_foreground_failed"))
         try:
             if mapping.action_type == "key":
                 self._input_key(mapping, cfg)
@@ -164,13 +188,13 @@ class Sender:
             if previous and previous != window.hwnd:
                 restored = winapi.restore_foreground(previous)
                 if not restored:
-                    self._log("发送后切回原窗口失败")
+                    self._log(i18n.tr("log_restore_failed"))
             if restored:
                 winapi.restore_window_state(window.hwnd, was_visible, was_minimized)
 
     def _input_key(self, mapping: Mapping, cfg: AppConfig) -> None:
         if not mapping.key_vk:
-            raise ValueError("未设置要发送的按键")
+            raise ValueError(i18n.tr("error_no_key"))
         mod_vks = winapi.modifier_vks(mapping.key_mods)
         interval = cfg.interval_ms / 1000
         for mod_vk in mod_vks:
@@ -186,7 +210,7 @@ class Sender:
 
     def _input_text(self, text: str, cfg: AppConfig) -> None:
         if not text:
-            raise ValueError("文本内容为空")
+            raise ValueError(i18n.tr("error_empty_text"))
         text = text.replace("\r\n", "\n").replace("\r", "\n")
         for ch in text:
             if ch == "\n":

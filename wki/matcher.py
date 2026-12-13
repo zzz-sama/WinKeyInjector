@@ -4,25 +4,25 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import winapi
+from . import i18n, winapi
 
 TITLE_MODES = [
-    ("any", "不限制（只按进程名）"),
-    ("contains", "标题包含"),
-    ("exact", "标题精确"),
-    ("regex", "标题正则"),
+    ("any", "title_mode_any"),
+    ("contains", "title_mode_contains"),
+    ("exact", "title_mode_exact"),
+    ("regex", "title_mode_regex"),
 ]
 
 ACTION_TYPES = [
-    ("key", "按键 / 组合键"),
-    ("text", "文本字符串"),
-    ("click", "鼠标点击"),
+    ("key", "action_key"),
+    ("text", "action_text"),
+    ("click", "action_click"),
 ]
 
 SEND_MODES = [
-    ("global", "跟随全局设置"),
-    ("post", "后台消息 PostMessage"),
-    ("input", "激活并模拟 SendInput"),
+    ("global", "send_global"),
+    ("post", "send_post"),
+    ("input", "send_input"),
 ]
 
 
@@ -55,11 +55,16 @@ class TargetSpec:
         )
 
     def describe(self) -> str:
-        parts = [f"进程={self.process or '(未设置)'}"]
+        parts = [
+            i18n.tr(
+                "describe_process",
+                value=self.process or i18n.tr("not_set"),
+            )
+        ]
         if self.class_name:
-            parts.append(f"类名={self.class_name}")
+            parts.append(i18n.tr("describe_class", value=self.class_name))
         if self.title_mode != "any" and self.title:
-            label = dict(TITLE_MODES).get(self.title_mode, self.title_mode)
+            label = i18n.tr(dict(TITLE_MODES).get(self.title_mode, "title_mode_any"))
             parts.append(f"{label}={self.title}")
         return " | ".join(parts)
 

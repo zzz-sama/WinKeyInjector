@@ -7,7 +7,7 @@ from ctypes import wintypes
 from PySide6.QtCore import QAbstractNativeEventFilter, QObject, Signal
 from PySide6.QtWidgets import QApplication
 
-from . import winapi
+from . import i18n, winapi
 
 WM_HOTKEY = 0x0312
 MOD_NOREPEAT = 0x4000
@@ -66,7 +66,7 @@ class HotkeyManager(QObject):
                 continue
             combo = (mods, vk)
             if combo in seen:
-                errors.append((mapping_id, "与其他映射的快捷键重复"))
+                errors.append((mapping_id, i18n.tr("hotkey_duplicate")))
                 continue
             seen.add(combo)
             hotkey_id = _HOTKEY_ID_BASE + index
@@ -75,8 +75,14 @@ class HotkeyManager(QObject):
                 self._registered[hotkey_id] = mapping_id
             else:
                 code = ctypes.get_last_error()
-                hint = "已被其他程序占用" if code == 1409 else f"错误码 {code}"
-                errors.append((mapping_id, f"注册失败（{hint}）"))
+                hint = (
+                    i18n.tr("hotkey_in_use")
+                    if code == 1409
+                    else i18n.tr("hotkey_error_code", code=code)
+                )
+                errors.append(
+                    (mapping_id, i18n.tr("hotkey_register_failed_reason", hint=hint))
+                )
         return errors
 
     def clear(self) -> None:

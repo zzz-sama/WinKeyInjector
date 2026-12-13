@@ -15,6 +15,7 @@ English | [简体中文](README.md)
 - No need to release the hotkey modifiers: the tool briefly injects key-up events for the hotkey chord before sending.
 - Multiple profiles: each profile has its own target, send mode, and hotkey mappings; enable any number of them.
 - Startup options: request administrator privileges automatically; start hidden in the tray.
+- UI language: follows the Windows display language automatically (Chinese → Chinese, English → English, anything else → English). You can also choose a language manually in Startup settings; it applies after a restart.
 - Tray-resident: closing the window only hides it and shows no notification. Runtime logs are written to `WinKeyInjector.log`.
 
 ## Requirements
@@ -51,6 +52,12 @@ The output is `dist\WinKeyInjector.exe`, a single-file executable that does not 
 5. The **Profiles** list on the left supports new / duplicate / rename / delete. Check a profile to enable it; hotkeys from all enabled profiles are registered together.
 6. Closing the window hides it to the tray. The tray menu can pause all hotkeys or quit.
 
+## UI language
+
+- **Auto** (default) follows the Windows display language: Chinese systems show Chinese, English systems show English, and all other languages fall back to English.
+- You can choose **简体中文** or **English** manually under **Startup → UI language**; the change applies after restarting the app.
+- Switching languages only affects UI text; existing profile names and hotkey mappings are not changed.
+
 ## Compatibility notes
 
 - UWP apps and some games may ignore background messages. Switch that mapping to **Activate and SendInput** if needed.
@@ -74,6 +81,7 @@ wki/
   sender.py            PostMessage / SendInput engine
   hotkeys.py           Global hotkey registration and dispatch
   config.py            Multi-profile model, v1 migration, JSON persistence
+  i18n.py              Chinese/English UI strings, system language detection
   ui.py                PySide6 main window, mapping dialogs, tray
 WinKeyInjector.spec    PyInstaller build spec
 build.cmd              One-click build

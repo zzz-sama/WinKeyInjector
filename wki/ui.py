@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import winapi
+from . import i18n, winapi
 from .config import AppConfig, Mapping, Profile, save_config
 from .hotkeys import HotkeyManager
 from .matcher import ACTION_TYPES, SEND_MODES, TITLE_MODES, TargetSpec, resolve_target
@@ -62,12 +62,21 @@ def make_icon() -> QIcon:
     return QIcon(pixmap)
 
 
+def localize_dialog_buttons(buttons: QDialogButtonBox) -> None:
+    ok_button = buttons.button(QDialogButtonBox.Ok)
+    cancel_button = buttons.button(QDialogButtonBox.Cancel)
+    if ok_button is not None:
+        ok_button.setText(i18n.tr("ok"))
+    if cancel_button is not None:
+        cancel_button.setText(i18n.tr("cancel"))
+
+
 def start_countdown(owner: QWidget, label: QLabel, seconds: int, prefix: str, callback) -> None:
     timer = getattr(owner, "_cd_timer", None)
     if timer is not None and timer.isActive():
         return
     state = {"left": seconds}
-    label.setText(f"{prefix}，{state['left']} 秒")
+    label.setText(prefix.format(seconds=state["left"]))
     timer = QTimer(owner)
     timer.setInterval(1000)
 
@@ -80,7 +89,7 @@ def start_countdown(owner: QWidget, label: QLabel, seconds: int, prefix: str, ca
             label.setText("")
             callback()
         else:
-            label.setText(f"{prefix}，{state['left']} 秒")
+            label.setText(prefix.format(seconds=state["left"]))
 
     timer.timeout.connect(tick)
     owner._cd_timer = timer
@@ -90,10 +99,10 @@ def start_countdown(owner: QWidget, label: QLabel, seconds: int, prefix: str, ca
 class HotkeyEdit(QLineEdit):
     """捕获按键/组合键的只读输入框。"""
 
-    def __init__(self, placeholder: str = "点击后按下组合键，Backspace 清除", parent=None):
+    def __init__(self, placeholder: str = "", parent=None):
         super().__init__(parent)
         self.setReadOnly(True)
-        self.setPlaceholderText(placeholder)
+        self.setPlaceholderText(placeholder or i18n.tr("hotkey_placeholder"))
         self.mods = 0
         self.vk = 0
 
@@ -147,21 +156,28 @@ class WindowPickerDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("从窗口列表选择目标")
+        self.setWindowTitle(i18n.tr("window_picker_title"))
         self.resize(860, 480)
         self.chosen: winapi.WindowInfo | None = None
 
         layout = QVBoxLayout(self)
         top = QHBoxLayout()
         self.ed_filter = QLineEdit()
-        self.ed_filter.setPlaceholderText("按进程名 / 标题 / 类名过滤…")
-        btn_refresh = QPushButton("刷新")
+        self.ed_filter.setPlaceholderText(i18n.tr("picker_filter_placeholder"))
+        btn_refresh = QPushButton(i18n.tr("refresh"))
         top.addWidget(self.ed_filter)
         top.addWidget(btn_refresh)
         layout.addLayout(top)
 
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["进程", "标题", "窗口类", "状态"])
+        self.table.setHorizontalHeaderLabels(
+            [
+                i18n.tr("picker_process"),
+                i18n.tr("picker_title"),
+                i18n.tr("picker_class"),
+                i18n.tr("picker_state"),
+            ]
+        )
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.Stretch)
@@ -174,6 +190,7 @@ class WindowPickerDialog(QDialog):
         layout.addWidget(self.table)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        localize_dialog_buttons(buttons)
         layout.addWidget(buttons)
 
         self.ed_filter.textChanged.connect(self._apply_filter)
@@ -191,10 +208,14 @@ class WindowPickerDialog(QDialog):
             row = self.table.rowCount()
             self.table.insertRow(row)
             values = [
-                window.process or "(未知)",
-                window.title or "(无标题)",
+                window.process or i18n.tr("unknown_process"),
+                window.title or i18n.tr("untitled"),
                 window.class_name,
-                "隐藏" if not window.is_visible else ("最小化" if window.is_minimized else "可见"),
+                i18n.tr(
+                    "hidden"
+                    if not window.is_visible
+                    else ("minimized" if window.is_minimized else "visible")
+                ),
             ]
             for column, text in enumerate(values):
                 item = QTableWidgetItem(text)
@@ -216,7 +237,7 @@ class WindowPickerDialog(QDialog):
     def _accept(self) -> None:
         row = self.table.currentRow()
         if row < 0:
-            QMessageBox.information(self, "提示", "请先选中一个窗口。")
+            QMessageBox.information(self, i18n.tr("notice"), i18n.tr("picker_choose_hint"))
             return
         item = self.table.item(row, 0)
         if item is not None:
@@ -230,29 +251,31 @@ class MappingDialog(QDialog):
         self._mapping = mapping or Mapping()
         self._target = target
         self._cd_timer = None
-        self.setWindowTitle("编辑映射" if mapping else "添加映射")
+        self.setWindowTitle(
+            i18n.tr("edit_mapping_title" if mapping else "add_mapping_title")
+        )
         self.resize(560, 460)
 
         layout = QVBoxLayout(self)
         form = QFormLayout()
 
         self.ed_name = QLineEdit(self._mapping.name)
-        self.ed_name.setPlaceholderText("留空则自动使用动作描述")
+        self.ed_name.setPlaceholderText(i18n.tr("name_placeholder"))
         self.hotkey_edit = HotkeyEdit()
         self.hotkey_edit.set_key(self._mapping.hotkey_mods, self._mapping.hotkey_vk)
 
         self.cb_action = QComboBox()
-        for key, label in ACTION_TYPES:
-            self.cb_action.addItem(label, key)
+        for key, label_key in ACTION_TYPES:
+            self.cb_action.addItem(i18n.tr(label_key), key)
 
         self.cb_send = QComboBox()
-        for key, label in SEND_MODES:
-            self.cb_send.addItem(label, key)
+        for key, label_key in SEND_MODES:
+            self.cb_send.addItem(i18n.tr(label_key), key)
 
-        form.addRow("名称", self.ed_name)
-        form.addRow("触发快捷键", self.hotkey_edit)
-        form.addRow("动作类型", self.cb_action)
-        form.addRow("发送方式", self.cb_send)
+        form.addRow(i18n.tr("name_label"), self.ed_name)
+        form.addRow(i18n.tr("trigger_hotkey_label"), self.hotkey_edit)
+        form.addRow(i18n.tr("action_type_label"), self.cb_action)
+        form.addRow(i18n.tr("send_mode_label"), self.cb_send)
         layout.addLayout(form)
 
         self.stack = QStackedWidget()
@@ -261,10 +284,10 @@ class MappingDialog(QDialog):
         # 按键页
         key_page = QWidget()
         key_form = QFormLayout(key_page)
-        self.key_edit = HotkeyEdit("点击后按下要注入的按键，可带修饰键")
+        self.key_edit = HotkeyEdit(i18n.tr("key_placeholder"))
         self.key_edit.set_key(self._mapping.key_mods, self._mapping.key_vk)
-        key_form.addRow("注入按键", self.key_edit)
-        key_form.addRow(QLabel("说明：这里录制的是要发给目标窗口的按键，可与触发快捷键不同。"))
+        key_form.addRow(i18n.tr("key_action_label"), self.key_edit)
+        key_form.addRow(QLabel(i18n.tr("key_action_hint")))
         self.stack.addWidget(key_page)
 
         # 文本页
@@ -272,7 +295,7 @@ class MappingDialog(QDialog):
         text_layout = QVBoxLayout(text_page)
         self.text_edit = QPlainTextEdit()
         self.text_edit.setPlainText(self._mapping.text)
-        self.text_edit.setPlaceholderText("将逐字符以 WM_CHAR 投递；换行会转换成回车键")
+        self.text_edit.setPlaceholderText(i18n.tr("text_action_placeholder"))
         text_layout.addWidget(self.text_edit)
         self.stack.addWidget(text_page)
 
@@ -280,38 +303,33 @@ class MappingDialog(QDialog):
         click_page = QWidget()
         click_grid = QGridLayout(click_page)
         self.cb_mouse = QComboBox()
-        self.cb_mouse.addItem("左键", "left")
-        self.cb_mouse.addItem("右键", "right")
-        self.cb_mouse.addItem("中键", "middle")
-        self.chk_double = QCheckBox("双击")
+        self.cb_mouse.addItem(i18n.tr("mouse_left"), "left")
+        self.cb_mouse.addItem(i18n.tr("mouse_right"), "right")
+        self.cb_mouse.addItem(i18n.tr("mouse_middle"), "middle")
+        self.chk_double = QCheckBox(i18n.tr("double_click_label"))
         self.spin_x = QSpinBox()
         self.spin_y = QSpinBox()
         for spin in (self.spin_x, self.spin_y):
             spin.setRange(0, 100000)
         self.spin_x.setValue(self._mapping.mouse_x)
         self.spin_y.setValue(self._mapping.mouse_y)
-        self.btn_capture_point = QPushButton("捕获鼠标位置（3 秒）")
+        self.btn_capture_point = QPushButton(i18n.tr("capture_point_button"))
         self.lbl_cd = QLabel("")
-        click_grid.addWidget(QLabel("按键"), 0, 0)
+        click_grid.addWidget(QLabel(i18n.tr("mouse_button_label")), 0, 0)
         click_grid.addWidget(self.cb_mouse, 0, 1)
         click_grid.addWidget(self.chk_double, 0, 2)
-        click_grid.addWidget(QLabel("客户区 X"), 1, 0)
+        click_grid.addWidget(QLabel(i18n.tr("client_x")), 1, 0)
         click_grid.addWidget(self.spin_x, 1, 1)
-        click_grid.addWidget(QLabel("客户区 Y"), 1, 2)
+        click_grid.addWidget(QLabel(i18n.tr("client_y")), 1, 2)
         click_grid.addWidget(self.spin_y, 1, 3)
         click_grid.addWidget(self.btn_capture_point, 2, 0, 1, 2)
         click_grid.addWidget(self.lbl_cd, 2, 2, 1, 2)
-        click_grid.addWidget(
-            QLabel("说明：坐标相对目标窗口客户区；窗口最小化时捕获需要先还原，坐标本身仍然有效。"),
-            3,
-            0,
-            1,
-            4,
-        )
+        click_grid.addWidget(QLabel(i18n.tr("click_hint")), 3, 0, 1, 4)
         click_grid.setRowStretch(4, 1)
         self.stack.addWidget(click_page)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        localize_dialog_buttons(buttons)
         layout.addWidget(buttons)
 
         self.cb_action.currentIndexChanged.connect(self.stack.setCurrentIndex)
@@ -331,22 +349,29 @@ class MappingDialog(QDialog):
     def _capture_point(self) -> None:
         window = resolve_target(self._target)
         if window is None:
-            QMessageBox.warning(self, "未找到目标窗口", "请先在主界面设置并验证目标窗口。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("mapping_target_missing_title"),
+                i18n.tr("mapping_target_missing_message"),
+            )
             return
         if not window.is_visible or window.is_minimized:
             QMessageBox.warning(
                 self,
-                "窗口不可见",
-                "目标窗口当前处于最小化或托盘隐藏状态，无法获取屏幕坐标。\n"
-                "请先还原窗口，再捕获鼠标位置。",
+                i18n.tr("hidden_window_title"),
+                i18n.tr("hidden_window_message"),
             )
             return
-        start_countdown(self, self.lbl_cd, 3, "把鼠标移到窗口内要点击的位置", self._finish_capture)
+        start_countdown(self, self.lbl_cd, 3, i18n.tr("countdown_point"), self._finish_capture)
 
     def _finish_capture(self) -> None:
         window = resolve_target(self._target)
         if window is None:
-            QMessageBox.warning(self, "未找到目标窗口", "目标窗口已不存在，请重新设置。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("mapping_target_missing_title"),
+                i18n.tr("mapping_window_missing_message"),
+            )
             return
         screen_x, screen_y = winapi.cursor_pos()
         client_x, client_y = winapi.screen_to_client(window.hwnd, screen_x, screen_y)
@@ -354,8 +379,12 @@ class MappingDialog(QDialog):
         if not (left <= client_x < right and top <= client_y < bottom):
             QMessageBox.warning(
                 self,
-                "坐标超出范围",
-                f"鼠标位置 ({client_x}, {client_y}) 不在目标窗口客户区内。",
+                i18n.tr("coords_out_of_range_title"),
+                i18n.tr(
+                    "coords_out_of_range_message",
+                    x=client_x,
+                    y=client_y,
+                ),
             )
             return
         self.spin_x.setValue(client_x)
@@ -363,14 +392,26 @@ class MappingDialog(QDialog):
 
     def _on_accept(self) -> None:
         if not self.hotkey_edit.vk:
-            QMessageBox.warning(self, "缺少快捷键", "请点击「触发快捷键」并按下组合键。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("missing_hotkey_title"),
+                i18n.tr("missing_hotkey_message"),
+            )
             return
         action_type = self.cb_action.currentData()
         if action_type == "key" and not self.key_edit.vk:
-            QMessageBox.warning(self, "缺少按键", "请点击「注入按键」并按下要发送的按键。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("missing_key_title"),
+                i18n.tr("missing_key_message"),
+            )
             return
         if action_type == "text" and not self.text_edit.toPlainText():
-            QMessageBox.warning(self, "缺少文本", "请输入要发送的文本内容。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("missing_text_title"),
+                i18n.tr("missing_text_message"),
+            )
             return
         self.accept()
 
@@ -411,10 +452,10 @@ class MainWindow(QMainWindow):
         self._hotkey_lookup: dict[str, tuple[Profile, Mapping]] = {}
 
         if not self.cfg.profiles:
-            self.cfg.profiles.append(Profile(name="默认配置"))
+            self.cfg.profiles.append(Profile(name=i18n.tr("default_profile_name")))
         self.current_profile_id = self.cfg.profiles[0].id
 
-        self.setWindowTitle("WinKeyInjector - 向最小化窗口注入按键")
+        self.setWindowTitle(i18n.tr("app_title"))
         self.resize(1120, 760)
 
         self.sender = Sender(lambda: self.cfg, self.log)
@@ -429,9 +470,9 @@ class MainWindow(QMainWindow):
 
         if load_message:
             self.log(load_message)
-        self.log(f"配置文件：{self.config_file}")
+        self.log(i18n.tr("log_config_file", path=self.config_file))
         if not winapi.is_admin():
-            self.log("当前为非管理员权限；若目标程序以管理员运行，后台消息可能无效，可在设置里勾选「启动时申请管理员权限」。")
+            self.log(i18n.tr("log_non_admin"))
 
         QTimer.singleShot(0, self.reload_hotkeys)
 
@@ -457,7 +498,7 @@ class MainWindow(QMainWindow):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
 
-        profile_group = QGroupBox("配置（勾选启用）")
+        profile_group = QGroupBox(i18n.tr("profiles_group"))
         profile_layout = QVBoxLayout(profile_group)
         self.profile_list = QListWidget()
         self.profile_list.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -465,10 +506,10 @@ class MainWindow(QMainWindow):
         profile_layout.addWidget(self.profile_list)
 
         profile_buttons = QGridLayout()
-        self.btn_profile_new = QPushButton("新建")
-        self.btn_profile_copy = QPushButton("复制")
-        self.btn_profile_rename = QPushButton("重命名")
-        self.btn_profile_delete = QPushButton("删除")
+        self.btn_profile_new = QPushButton(i18n.tr("profile_new"))
+        self.btn_profile_copy = QPushButton(i18n.tr("profile_copy"))
+        self.btn_profile_rename = QPushButton(i18n.tr("profile_rename"))
+        self.btn_profile_delete = QPushButton(i18n.tr("profile_delete"))
         profile_buttons.addWidget(self.btn_profile_new, 0, 0)
         profile_buttons.addWidget(self.btn_profile_copy, 0, 1)
         profile_buttons.addWidget(self.btn_profile_rename, 1, 0)
@@ -476,15 +517,27 @@ class MainWindow(QMainWindow):
         profile_layout.addLayout(profile_buttons)
         left_layout.addWidget(profile_group, 1)
 
-        settings_group = QGroupBox("启动设置")
+        settings_group = QGroupBox(i18n.tr("settings_group"))
         settings_layout = QVBoxLayout(settings_group)
-        self.chk_auto_elevate = QCheckBox("启动时申请管理员权限")
-        self.chk_start_hidden = QCheckBox("启动时隐藏到托盘")
-        settings_hint = QLabel("关闭窗口只缩到托盘，不再弹出提示。")
-        settings_hint.setWordWrap(True)
-        settings_hint.setStyleSheet("color: #666;")
+        self.chk_auto_elevate = QCheckBox(i18n.tr("auto_elevate"))
+        self.chk_start_hidden = QCheckBox(i18n.tr("start_hidden"))
         settings_layout.addWidget(self.chk_auto_elevate)
         settings_layout.addWidget(self.chk_start_hidden)
+
+        settings_layout.addWidget(QLabel(i18n.tr("language_label")))
+        self.cb_language = QComboBox()
+        for key, label in i18n.LANGUAGE_OPTIONS:
+            self.cb_language.addItem(label, key)
+        settings_layout.addWidget(self.cb_language)
+
+        language_hint = QLabel(i18n.tr("language_hint"))
+        language_hint.setWordWrap(True)
+        language_hint.setStyleSheet("color: #666;")
+        settings_layout.addWidget(language_hint)
+
+        settings_hint = QLabel(i18n.tr("close_hint"))
+        settings_hint.setWordWrap(True)
+        settings_hint.setStyleSheet("color: #666;")
         settings_layout.addWidget(settings_hint)
         left_layout.addWidget(settings_group)
 
@@ -492,31 +545,31 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(right)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        target_group = QGroupBox("目标窗口（每次触发时按下面的规则重新查找）")
+        target_group = QGroupBox(i18n.tr("target_group"))
         grid = QGridLayout(target_group)
         self.ed_process = QLineEdit()
-        self.ed_process.setPlaceholderText("例如 notepad.exe 或 notepad")
+        self.ed_process.setPlaceholderText(i18n.tr("process_placeholder"))
         self.ed_class = QLineEdit()
-        self.ed_class.setPlaceholderText("可选，如 Notepad")
+        self.ed_class.setPlaceholderText(i18n.tr("class_placeholder"))
         self.cb_title_mode = QComboBox()
-        for key, label in TITLE_MODES:
-            self.cb_title_mode.addItem(label, key)
+        for key, label_key in TITLE_MODES:
+            self.cb_title_mode.addItem(i18n.tr(label_key), key)
         self.ed_title = QLineEdit()
-        self.ed_title.setPlaceholderText("标题关键字 / 正则；不限制时可留空")
-        self.btn_capture = QPushButton("捕获窗口（悬停 3 秒）")
-        self.btn_pick = QPushButton("从列表选择…")
-        self.btn_locate = QPushButton("测试定位")
+        self.ed_title.setPlaceholderText(i18n.tr("title_placeholder"))
+        self.btn_capture = QPushButton(i18n.tr("capture_window"))
+        self.btn_pick = QPushButton(i18n.tr("pick_window"))
+        self.btn_locate = QPushButton(i18n.tr("locate_target"))
         self.lbl_countdown = QLabel("")
-        self.lbl_target = QLabel("尚未绑定窗口")
+        self.lbl_target = QLabel(i18n.tr("target_unbound"))
         self.lbl_target.setWordWrap(True)
 
-        grid.addWidget(QLabel("进程名"), 0, 0)
+        grid.addWidget(QLabel(i18n.tr("process_label")), 0, 0)
         grid.addWidget(self.ed_process, 0, 1)
-        grid.addWidget(QLabel("窗口类名"), 0, 2)
+        grid.addWidget(QLabel(i18n.tr("class_label")), 0, 2)
         grid.addWidget(self.ed_class, 0, 3)
-        grid.addWidget(QLabel("标题匹配"), 1, 0)
+        grid.addWidget(QLabel(i18n.tr("title_mode_label")), 1, 0)
         grid.addWidget(self.cb_title_mode, 1, 1)
-        grid.addWidget(QLabel("标题内容"), 1, 2)
+        grid.addWidget(QLabel(i18n.tr("title_label")), 1, 2)
         grid.addWidget(self.ed_title, 1, 3)
         grid.addWidget(self.btn_capture, 2, 0)
         grid.addWidget(self.btn_pick, 2, 1)
@@ -525,31 +578,34 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.lbl_target, 3, 0, 1, 4)
         layout.addWidget(target_group)
 
-        send_group = QGroupBox("发送方式")
+        send_group = QGroupBox(i18n.tr("send_group"))
         send_layout = QVBoxLayout(send_group)
-        self.rb_post = QRadioButton("后台消息 PostMessage（推荐，不抢焦点，窗口保持最小化）")
-        self.rb_input = QRadioButton("激活窗口后 SendInput（兼容回退，会还原并抢焦点）")
+        self.rb_post = QRadioButton(i18n.tr("send_post"))
+        self.rb_input = QRadioButton(i18n.tr("send_input"))
         row = QHBoxLayout()
-        self.btn_admin = QPushButton("以管理员身份重启")
+        self.btn_admin = QPushButton(i18n.tr("restart_admin"))
         row.addWidget(self.btn_admin)
         row.addStretch(1)
         send_layout.addWidget(self.rb_post)
         send_layout.addWidget(self.rb_input)
         send_layout.addLayout(row)
-        hint = QLabel(
-            "提示：UWP / 部分游戏对后台消息不响应，可在映射里单独选择「激活并模拟」；"
-            "Flutter 应用会自动把按键投递给 FLUTTERVIEW 子窗口，最小化/托盘隐藏时也能后台生效；"
-            "WSA 安卓应用需要 adb 注入，本工具不覆盖。"
-        )
+        hint = QLabel(i18n.tr("send_hint"))
         hint.setWordWrap(True)
         hint.setStyleSheet("color: #666;")
         send_layout.addWidget(hint)
         layout.addWidget(send_group)
 
-        mapping_group = QGroupBox("热键映射")
+        mapping_group = QGroupBox(i18n.tr("mappings_group"))
         mapping_layout = QHBoxLayout(mapping_group)
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["启用", "名称", "快捷键", "动作"])
+        self.table.setHorizontalHeaderLabels(
+            [
+                i18n.tr("col_enabled"),
+                i18n.tr("col_name"),
+                i18n.tr("col_hotkey"),
+                i18n.tr("col_action"),
+            ]
+        )
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
@@ -562,10 +618,10 @@ class MainWindow(QMainWindow):
         mapping_layout.addWidget(self.table, 1)
 
         side = QVBoxLayout()
-        self.btn_add = QPushButton("添加…")
-        self.btn_edit = QPushButton("编辑…")
-        self.btn_delete = QPushButton("删除")
-        self.lbl_hotkeys = QLabel("尚未注册热键")
+        self.btn_add = QPushButton(i18n.tr("add_mapping"))
+        self.btn_edit = QPushButton(i18n.tr("edit_mapping"))
+        self.btn_delete = QPushButton(i18n.tr("delete_mapping"))
+        self.lbl_hotkeys = QLabel(i18n.tr("hotkeys_none"))
         self.lbl_hotkeys.setWordWrap(True)
         side.addWidget(self.btn_add)
         side.addWidget(self.btn_edit)
@@ -576,14 +632,14 @@ class MainWindow(QMainWindow):
         mapping_layout.addLayout(side)
         layout.addWidget(mapping_group, 1)
 
-        log_group = QGroupBox("运行日志")
+        log_group = QGroupBox(i18n.tr("log_group"))
         log_layout = QVBoxLayout(log_group)
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(1000)
         self.log_view.setMinimumHeight(90)
         self.log_view.setMaximumHeight(150)
-        self.btn_clear_log = QPushButton("清空")
+        self.btn_clear_log = QPushButton(i18n.tr("clear_log"))
         log_buttons = QHBoxLayout()
         log_buttons.addStretch(1)
         log_buttons.addWidget(self.btn_clear_log)
@@ -607,6 +663,7 @@ class MainWindow(QMainWindow):
         self.btn_profile_delete.clicked.connect(self._delete_profile)
         self.chk_auto_elevate.toggled.connect(self._settings_changed)
         self.chk_start_hidden.toggled.connect(self._settings_changed)
+        self.cb_language.currentIndexChanged.connect(self._language_changed)
 
         self.ed_process.editingFinished.connect(self._target_changed)
         self.ed_class.editingFinished.connect(self._target_changed)
@@ -635,11 +692,11 @@ class MainWindow(QMainWindow):
             return
 
         menu = QMenu(self)
-        action_show = menu.addAction("显示主窗口")
-        action_pause = menu.addAction("暂停全部热键")
+        action_show = menu.addAction(i18n.tr("tray_show"))
+        action_pause = menu.addAction(i18n.tr("tray_pause"))
         action_pause.setCheckable(True)
         menu.addSeparator()
-        action_quit = menu.addAction("退出")
+        action_quit = menu.addAction(i18n.tr("tray_quit"))
         self.act_pause = action_pause
 
         action_show.triggered.connect(self._show_from_tray)
@@ -655,7 +712,7 @@ class MainWindow(QMainWindow):
         try:
             save_config(self.cfg, self.config_file)
         except OSError as exc:
-            self.log(f"保存配置失败：{exc}")
+            self.log(i18n.tr("log_save_failed", error=exc))
 
     def _refresh_profile_list(self) -> None:
         self._updating_profiles = True
@@ -682,8 +739,8 @@ class MainWindow(QMainWindow):
         profile.enabled = item.checkState() == Qt.Checked
         self._save_config()
         self.reload_hotkeys()
-        state = "启用" if profile.enabled else "停用"
-        self.statusBar().showMessage(f"已{state}配置「{profile.name}」", 3000)
+        key = "profile_enabled_status" if profile.enabled else "profile_disabled_status"
+        self.statusBar().showMessage(i18n.tr(key, name=profile.name), 3000)
 
     def _on_profile_selected(self, current: QListWidgetItem, _previous) -> None:
         if self._updating_profiles or current is None:
@@ -708,7 +765,9 @@ class MainWindow(QMainWindow):
         self._apply_send_mode_ui()
         self._refresh_table()
         self._update_target_status()
-        self.statusBar().showMessage(f"当前配置：{self._profile().name}", 3000)
+        self.statusBar().showMessage(
+            i18n.tr("current_profile_status", name=self._profile().name), 3000
+        )
 
     def _new_profile(self) -> None:
         profile = self._profile_by_id(self.current_profile_id)
@@ -716,9 +775,9 @@ class MainWindow(QMainWindow):
             self._commit_target_fields(profile)
         names = {item.name for item in self.cfg.profiles}
         index = 1
-        while f"配置 {index}" in names:
+        while i18n.tr("profile_name_pattern", index=index) in names:
             index += 1
-        new_profile = Profile(name=f"配置 {index}")
+        new_profile = Profile(name=i18n.tr("profile_name_pattern", index=index))
         self.cfg.profiles.append(new_profile)
         self.current_profile_id = new_profile.id
         self._save_config()
@@ -739,13 +798,18 @@ class MainWindow(QMainWindow):
         self._refresh_profile_list()
         self._load_current_profile()
         self.reload_hotkeys()
-        self.log("已复制为未启用配置，避免热键冲突；改好快捷键后再勾选启用。")
+        self.log(i18n.tr("log_copied_profile"))
 
     def _rename_profile(self) -> None:
         profile = self._profile_by_id(self.current_profile_id)
         if profile is None:
             return
-        name, ok = QInputDialog.getText(self, "重命名配置", "配置名称：", text=profile.name)
+        name, ok = QInputDialog.getText(
+            self,
+            i18n.tr("rename_profile_title"),
+            i18n.tr("rename_profile_label"),
+            text=profile.name,
+        )
         if not ok:
             return
         name = name.strip()
@@ -758,15 +822,17 @@ class MainWindow(QMainWindow):
 
     def _delete_profile(self) -> None:
         if len(self.cfg.profiles) <= 1:
-            QMessageBox.information(self, "提示", "至少保留一个配置。")
+            QMessageBox.information(
+                self, i18n.tr("notice"), i18n.tr("keep_one_profile")
+            )
             return
         profile = self._profile_by_id(self.current_profile_id)
         if profile is None:
             return
         answer = QMessageBox.question(
             self,
-            "删除配置",
-            f"确定删除配置「{profile.name}」及其全部热键映射吗？",
+            i18n.tr("delete_profile_title"),
+            i18n.tr("delete_profile_message", name=profile.name),
         )
         if answer != QMessageBox.Yes:
             return
@@ -780,15 +846,31 @@ class MainWindow(QMainWindow):
     def _apply_settings_ui(self) -> None:
         self.chk_auto_elevate.blockSignals(True)
         self.chk_start_hidden.blockSignals(True)
+        self.cb_language.blockSignals(True)
         self.chk_auto_elevate.setChecked(self.cfg.settings.auto_elevate)
         self.chk_start_hidden.setChecked(self.cfg.settings.start_hidden)
+        index = self.cb_language.findData(self.cfg.settings.language)
+        self.cb_language.setCurrentIndex(max(0, index))
         self.chk_auto_elevate.blockSignals(False)
         self.chk_start_hidden.blockSignals(False)
+        self.cb_language.blockSignals(False)
 
     def _settings_changed(self) -> None:
         self.cfg.settings.auto_elevate = self.chk_auto_elevate.isChecked()
         self.cfg.settings.start_hidden = self.chk_start_hidden.isChecked()
         self._save_config()
+
+    def _language_changed(self) -> None:
+        language = self.cb_language.currentData()
+        if language not in ("auto", "zh", "en"):
+            language = "auto"
+        self.cfg.settings.language = language
+        self._save_config()
+        QMessageBox.information(
+            self,
+            i18n.tr("language_changed_title"),
+            i18n.tr("language_changed_message"),
+        )
 
     def _refresh_target_fields(self) -> None:
         widgets = (self.ed_process, self.ed_class, self.ed_title, self.cb_title_mode)
@@ -823,22 +905,24 @@ class MainWindow(QMainWindow):
             check.setData(Qt.UserRole, mapping.id)
             self.table.setItem(row, 0, check)
             self.table.setItem(row, 1, QTableWidgetItem(mapping.name or mapping.action_summary()))
-            self.table.setItem(row, 2, QTableWidgetItem(mapping.hotkey_text() or "(未设置)"))
+            self.table.setItem(
+                row, 2, QTableWidgetItem(mapping.hotkey_text() or i18n.tr("not_set"))
+            )
             self.table.setItem(row, 3, QTableWidgetItem(mapping.action_summary()))
         self._updating_table = False
 
     def _update_target_status(self) -> None:
         target = self._profile().target
         if not target.process and not target.class_name and (target.title_mode == "any" or not target.title):
-            self.lbl_target.setText("尚未绑定窗口：请「捕获窗口」或「从列表选择」")
+            self.lbl_target.setText(i18n.tr("target_unbound"))
             self.lbl_target.setStyleSheet("color: #b45309;")
             return
         window = resolve_target(target)
         if window:
-            self.lbl_target.setText(f"已定位：{window.describe()}")
+            self.lbl_target.setText(i18n.tr("target_found", desc=window.describe()))
             self.lbl_target.setStyleSheet("color: #15803d;")
         else:
-            self.lbl_target.setText("当前未找到匹配窗口，请检查进程名 / 类名 / 标题规则")
+            self.lbl_target.setText(i18n.tr("target_missing"))
             self.lbl_target.setStyleSheet("color: #b91c1c;")
 
     def _target_changed(self) -> None:
@@ -853,7 +937,11 @@ class MainWindow(QMainWindow):
 
     def _apply_window_info(self, window: winapi.WindowInfo) -> None:
         if window.hwnd == int(self.winId()):
-            QMessageBox.warning(self, "无效目标", "不能把本程序自身设为注入目标。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("invalid_target_title"),
+                i18n.tr("invalid_target_message"),
+            )
             return
         same_process = [
             candidate
@@ -873,16 +961,13 @@ class MainWindow(QMainWindow):
         for widget in widgets:
             widget.blockSignals(False)
         self._target_changed()
-        self.log(f"已绑定窗口：{window.describe()}")
+        self.log(i18n.tr("bound_window_log", desc=window.describe()))
         if title_mode == "any":
-            self.log("该进程只有 1 个顶层窗口，标题规则设为「不限制」，标题变化不影响发送。")
+            self.log(i18n.tr("single_window_rule_log"))
         else:
-            self.log(
-                f"该进程有 {len(same_process)} 个顶层窗口，已按标题「包含」区分；"
-                "标题会变时请改成关键字或正则。"
-            )
+            self.log(i18n.tr("multi_window_rule_log", count=len(same_process)))
         if window.is_minimized:
-            self.log("目标当前处于最小化，后台消息模式可以直接发送。")
+            self.log(i18n.tr("minimized_hint_log"))
 
     # -------------------------------------------------------- 目标窗口操作
 
@@ -891,7 +976,7 @@ class MainWindow(QMainWindow):
             self,
             self.lbl_countdown,
             3,
-            "把鼠标移到目标窗口上",
+            i18n.tr("countdown_capture"),
             self._finish_capture_window,
         )
 
@@ -899,11 +984,19 @@ class MainWindow(QMainWindow):
         screen_x, screen_y = winapi.cursor_pos()
         hwnd = winapi.window_from_point(screen_x, screen_y)
         if not hwnd:
-            QMessageBox.warning(self, "捕获失败", "鼠标下没有可识别的窗口。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("capture_failed_title"),
+                i18n.tr("capture_no_window"),
+            )
             return
         hwnd = winapi.root_window(hwnd)
         if hwnd == int(self.winId()):
-            QMessageBox.warning(self, "捕获失败", "这是本程序自己的窗口，请改指目标窗口。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("capture_failed_title"),
+                i18n.tr("capture_self"),
+            )
             return
         window = winapi.WindowInfo(
             hwnd,
@@ -914,8 +1007,8 @@ class MainWindow(QMainWindow):
         if window.class_name == "Shell_TrayWnd":
             QMessageBox.warning(
                 self,
-                "捕获失败",
-                "指针落在任务栏上。最小化窗口请先把窗口还原后再捕获，或使用「从列表选择」。",
+                i18n.tr("capture_failed_title"),
+                i18n.tr("capture_tray"),
             )
             return
         self._apply_window_info(window)
@@ -934,29 +1027,31 @@ class MainWindow(QMainWindow):
         ):
             QMessageBox.information(
                 self,
-                "尚未设置目标",
-                "请先「捕获窗口」或「从列表选择」，也可以手动填写进程名。",
+                i18n.tr("no_target_title"),
+                i18n.tr("no_target_message"),
             )
             return
         window = resolve_target(target)
         if window is None:
-            self.log(f"定位失败：{target.describe()}")
+            self.log(i18n.tr("locate_failed_log", desc=target.describe()))
             QMessageBox.warning(
                 self,
-                "未找到窗口",
-                "没有窗口符合当前规则。\n\n"
-                "标题会变化时可把「标题匹配」改成正则，或缩短关键字；"
-                "也可以重新捕获窗口。",
+                i18n.tr("locate_failed_title"),
+                i18n.tr("locate_failed_message"),
             )
             self._update_target_status()
             return
         winapi.flash_window(window.hwnd)
-        self.log(f"定位成功：{window.describe()}")
+        self.log(i18n.tr("locate_ok_log", desc=window.describe()))
         self._update_target_status()
 
     def _restart_as_admin(self) -> None:
         if winapi.is_admin():
-            QMessageBox.information(self, "提示", "当前已经是管理员权限。")
+            QMessageBox.information(
+                self,
+                i18n.tr("already_admin_title"),
+                i18n.tr("already_admin_message"),
+            )
             return
         if not getattr(sys, "frozen", False):
             target = str(Path(sys.argv[0]).resolve())
@@ -968,7 +1063,11 @@ class MainWindow(QMainWindow):
         if winapi.shell_execute_runas(executable, params):
             self._quit()
         else:
-            QMessageBox.warning(self, "启动失败", "已取消提权，或无法以管理员身份启动。")
+            QMessageBox.warning(
+                self,
+                i18n.tr("restart_failed_title"),
+                i18n.tr("restart_failed_message"),
+            )
 
     # -------------------------------------------------------- 映射管理 / 热键
 
@@ -981,7 +1080,9 @@ class MainWindow(QMainWindow):
     def _selected_mapping(self) -> Mapping | None:
         row = self.table.currentRow()
         if row < 0:
-            QMessageBox.information(self, "提示", "请先在表格中选中一行。")
+            QMessageBox.information(
+                self, i18n.tr("notice"), i18n.tr("select_mapping_hint")
+            )
             return None
         item = self.table.item(row, 0)
         if item is None:
@@ -1019,8 +1120,11 @@ class MainWindow(QMainWindow):
             return
         answer = QMessageBox.question(
             self,
-            "删除映射",
-            f"确定删除「{mapping.name or mapping.action_summary()}」吗？",
+            i18n.tr("delete_mapping_title"),
+            i18n.tr(
+                "delete_mapping_message",
+                name=mapping.name or mapping.action_summary(),
+            ),
         )
         if answer != QMessageBox.Yes:
             return
@@ -1043,7 +1147,7 @@ class MainWindow(QMainWindow):
         self._hotkey_lookup = {}
         if self._paused:
             self.hotkeys.apply([])
-            self.lbl_hotkeys.setText("热键已暂停（托盘菜单可恢复）")
+            self.lbl_hotkeys.setText(i18n.tr("hotkeys_paused"))
             return
         entries = []
         for profile in self.cfg.profiles:
@@ -1059,13 +1163,27 @@ class MainWindow(QMainWindow):
                 mapping_id: f"{profile.name} / {mapping.name or mapping.action_summary()}"
                 for mapping_id, (profile, mapping) in self._hotkey_lookup.items()
             }
-            details = "；".join(f"{names.get(mid, mid)}：{reason}" for mid, reason in errors)
-            self.lbl_hotkeys.setText(f"已注册 {len(entries) - len(errors)}/{len(entries)} 个热键")
-            self.log(f"热键注册失败：{details}")
+            separator = i18n.tr("detail_separator")
+            colon = i18n.tr("detail_colon")
+            details = separator.join(
+                f"{names.get(mid, mid)}{colon}{reason}" for mid, reason in errors
+            )
+            self.lbl_hotkeys.setText(
+                i18n.tr(
+                    "hotkeys_partial",
+                    ok=len(entries) - len(errors),
+                    total=len(entries),
+                )
+            )
+            self.log(i18n.tr("hotkey_register_failed", details=details))
         else:
             enabled_profiles = sum(1 for profile in self.cfg.profiles if profile.enabled)
             self.lbl_hotkeys.setText(
-                f"已注册 {len(entries)} 个全局热键（{enabled_profiles} 个启用配置）"
+                i18n.tr(
+                    "hotkeys_registered",
+                    count=len(entries),
+                    profiles=enabled_profiles,
+                )
             )
 
     def _on_hotkey(self, mapping_id: str) -> None:
@@ -1102,7 +1220,7 @@ class MainWindow(QMainWindow):
             self.act_pause.setChecked(paused)
             self.act_pause.blockSignals(False)
         self.reload_hotkeys()
-        self.log("已暂停全部热键" if paused else "已恢复全部热键")
+        self.log(i18n.tr("log_paused" if paused else "log_resumed"))
 
     def _quit(self) -> None:
         self._quitting = True
