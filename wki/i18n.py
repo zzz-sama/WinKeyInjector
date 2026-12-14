@@ -52,6 +52,8 @@ def tr(key: str, **kwargs) -> str:
 _STRINGS: dict[str, dict[str, str]] = {
     "zh": {
         "app_title": "WinKeyInjector - 向最小化窗口注入按键",
+        "already_running_title": "WinKeyInjector 已在运行",
+        "already_running_message": "检测到另一个 WinKeyInjector 实例正在运行，本次启动已取消。\n\n请使用系统托盘中的图标打开主窗口；如需重启，请先在托盘菜单中退出。",
         "ok": "确定",
         "cancel": "取消",
         "notice": "提示",
@@ -245,6 +247,8 @@ _STRINGS: dict[str, dict[str, str]] = {
     },
     "en": {
         "app_title": "WinKeyInjector - Inject keys into minimized windows",
+        "already_running_title": "WinKeyInjector is already running",
+        "already_running_message": "Another instance of WinKeyInjector is already running, so this launch was cancelled.\n\nUse the tray icon to open the main window. To restart, quit it from the tray menu first.",
         "ok": "OK",
         "cancel": "Cancel",
         "notice": "Notice",

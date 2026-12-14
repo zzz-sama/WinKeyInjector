@@ -18,6 +18,7 @@ English | [简体中文](README.md)
 - Start with Windows: adds or removes the current-user startup entry, which also appears in Windows startup apps (Task Manager → Startup).
 - UI language: follows the Windows display language automatically (Chinese → Chinese, English → English, anything else → English). You can also choose a language manually in Startup settings; it applies after a restart.
 - Tray-resident: closing the window only hides it and shows no notification. Runtime logs are written to `WinKeyInjector.log`.
+- Single instance: launching a second copy only shows a notification instead of creating another instance, avoiding duplicate hotkey registration.
 
 ## Requirements
 
@@ -83,6 +84,7 @@ wki/
   hotkeys.py           Global hotkey registration and dispatch
   config.py            Multi-profile model, v1 migration, JSON persistence
   autostart.py         Startup entry registration and Windows startup apps sync
+  single_instance.py   Single-instance check (notification on duplicate launch)
   i18n.py              Chinese/English UI strings, system language detection
   ui.py                PySide6 main window, mapping dialogs, tray
 assets/WinKeyInjector.ico  App icon (exe, window, tray, shortcuts)
