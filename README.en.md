@@ -10,7 +10,7 @@ English | [简体中文](README.md)
 - Background delivery via `PostMessage` by default; optional foreground `SendInput` fallback.
 - Dynamic target matching by process name, window class, and title rule (contains / exact / regex), tolerant of title changes and app restarts.
 - Supports windows hidden to the system tray, not just regular minimized windows.
-- Flutter support: keyboard messages are posted to the `FLUTTERVIEW` child window, so Flutter apps respond even while minimized or hidden.
+- Flutter support: keyboard and mouse messages are posted to the `FLUTTERVIEW` child window, so Flutter apps respond even while minimized or hidden.
 - Actions: single key, key combo, text string, and left/right/middle mouse click or double-click at client coordinates.
 - No need to release the hotkey modifiers: the tool briefly injects key-up events for the hotkey chord before sending.
 - Multiple profiles: each profile has its own target, send mode, and hotkey mappings; enable any number of them.

@@ -146,13 +146,20 @@ class Sender:
                 self._sleep(cfg.interval_ms / 1000)
 
     def _post_click(self, hwnd: int, mapping: Mapping, cfg: AppConfig) -> None:
-        left, top, right, bottom = winapi.client_rect(hwnd)
         x, y = mapping.mouse_x, mapping.mouse_y
-        if right > left and bottom > top:
-            # 最小化时顶层窗口客户区会变成 0x0，此时保留捕获到的原始坐标
-            x = min(max(x, left), right - 1)
-            y = min(max(y, top), bottom - 1)
-        target, cx, cy = winapi.find_deepest_child(hwnd, x, y)
+        # 最小化或隐藏时客户区尺寸不可靠，直接使用捕获时的原始坐标
+        if winapi.is_window_visible(hwnd) and not winapi.is_iconic(hwnd):
+            left, top, right, bottom = winapi.client_rect(hwnd)
+            if right > left and bottom > top:
+                x = min(max(x, left), right - 1)
+                y = min(max(y, top), bottom - 1)
+        view = winapi.flutter_view_child(hwnd)
+        if view:
+            # 隐藏到托盘时 FLUTTERVIEW 本身也不可见，但鼠标事件仍由它处理
+            target = view
+            cx, cy = winapi.map_point(hwnd, view, x, y)
+        else:
+            target, cx, cy = winapi.find_deepest_child(hwnd, x, y)
         lparam = winapi.make_mouse_lparam(cx, cy)
         down, up, dbl, flag = _MOUSE_POST.get(mapping.mouse_button, _MOUSE_POST["left"])
         interval = max(cfg.interval_ms / 1000, 0.01)

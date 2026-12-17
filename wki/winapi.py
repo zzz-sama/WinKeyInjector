@@ -394,6 +394,14 @@ def client_rect(hwnd: int) -> tuple[int, int, int, int]:
     return int(rc.left), int(rc.top), int(rc.right), int(rc.bottom)
 
 
+def is_iconic(hwnd: int) -> bool:
+    return bool(user32.IsIconic(hwnd))
+
+
+def is_window_visible(hwnd: int) -> bool:
+    return bool(user32.IsWindowVisible(hwnd))
+
+
 def direct_children(hwnd: int) -> list[int]:
     children = []
     child = user32.GetWindow(hwnd, GW_CHILD)
